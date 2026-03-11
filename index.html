@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>SEDTU Booking System</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+<style>
+  :root{
+    --primary:#3f51b5; /* Blue */
+    --accent:#9c27b0;  /* Purple */
+    --bg:#f4f6fa;      /* Light grey */
+    --card:#ffffff;    /* White */
+    --warning:#ff9800;
+  }
+  * { box-sizing: border-box; }
+  body{font-family:Arial,Helvetica,sans-serif;background:var(--bg);margin:0;color:#333; line-height:1.5}
+  header{background:linear-gradient(90deg,var(--primary),var(--accent));color:#fff;text-align:center;padding:25px}
+  .container{width:92%;max-width:900px;margin:30px auto;background:var(--card);padding:25px;border-radius:10px;box-shadow:0 0 15px rgba(0,0,0,.08)}
+  h2{color:var(--primary);margin-top:0}
+  .calendar-box,.form-box,.contacts-box{margin-top:20px;padding:20px;background:#eef1ff;border-left:5px solid var(--primary);border-radius:6px}
+  .campaign-date{background:#fff;border:1px solid #ddd;padding:10px;border-radius:6px;margin-bottom:8px}
+  .btn{padding:12px 18px;background:var(--primary);color:#fff;border:none;border-radius:6px;font-size:16px;cursor:pointer}
+  .btn:hover{background:#2c3e99}
+  .btn-secondary{background:#607d8b}
+  .btn-secondary:hover{background:#49616a}
+  .btn-wide{width:100%}
+  .disclaimer{color:#c62828;font-weight:bold}
+  .muted{color:#555}
+  .small{font-size:0.95rem}
+  a{color:#9c27b0; text-decoration:none}
+  a:hover{text-decoration:underline}
+  .socials a{display:inline-block;background:#fff;border:1px solid #ddd;padding:6px 12px;border-radius:20px;color:#444;margin:0 10px 10px 0}
+  .footer{background:var(--primary);text-align:center;padding:20px;color:#fff;margin-top:40px}
+
+  /* Sticky notice after opening Google Form */
+  .notice-banner{
+    display:none;
+    position:fixed; left:0; right:0; bottom:0;
+    background:#fffbea; color:#5d4600;
+    border-top:3px solid var(--warning);
+    box-shadow:0 -3px 10px rgba(0,0,0,.1);
+    padding:14px 16px; z-index: 1000;
+  }
+  .notice-banner .notice-content{
+    max-width:900px; margin:0 auto; display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  }
+  .notice-banner strong { color:#8a5b00; }
+  .notice-banner .btn-secondary{ background:#f57c00; }
+  .notice-banner .btn-secondary:hover{ background:#e86f00; }
+
+  /* Rating box */
+  .rating-box{
+    display:none;margin-top:20px;padding:20px;background:#fff3cd;border-left:5px solid var(--warning);border-radius:6px
+  }
+  .stars { display:flex; gap:6px; align-items:center; }
+  .star {
+    font-size:28px; line-height:1; border:none; background:transparent; cursor:pointer; color:#c7c7c7;
+    padding:4px; transition:transform .05s ease, color .2s ease;
+  }
+  .star:hover { transform:scale(1.1); }
+  .star.active { color:#ffb300; }
+  .star[disabled] { cursor:default; opacity:.7; }
+  .thanks { margin-top:8px; color:#4e342e; }
+
+  /* Inputs */
+  input[type="text"]{
+    padding:10px;width:100%;margin-bottom:10px;border-radius:6px;border:1px solid #ccc
+  }
+</style>
+
+<script>
+  const FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSeHEaLPS_I7115Xeh1KulQWrPAND8mNyGI1RheiJvE1r1XMvw/viewform';
+
+  // Show the sticky guidance banner
+  function showSubmitNote(){
+    const note = document.getElementById('afterSubmitNote');
+    if(note) note.style.display = 'block';
+  }
+
+  // Open Google Form in a new tab; store name for personalized message later
+  function goToForm(ev){
+    ev?.preventDefault();
+    const name = document.getElementById('nameField').value.trim();
+    if(name){ 
+      try { localStorage.setItem('sedtu_student_name', name); } catch(e){}
+    }
+
+    // Open in new tab and ensure no access to opener (security)
+    let newWin = window.open(FORM_URL, '_blank');
+    if (newWin && typeof newWin === 'object') {
+      try { newWin.opener = null; } catch(e){}
+    } else {
+      // Popup was blocked – guide the user to use Direct Link
+      alert('We tried to open the booking form in a new tab, but the popup was blocked. Please use the "Direct Link" below. Keep this tab open and return here after submitting.');
+    }
+
+    // Reveal sticky instructions banner
+    showSubmitNote();
+  }
+
+  // Pop-up message AFTER user confirms they clicked submit on Google Forms
+  function confirmSubmitted(){
+    const name = (typeof localStorage !== 'undefined' && localStorage.getItem('sedtu_student_name')) || 'there';
+    alert(`Thank you for making an appointment, ${name}! We will confirm availability on the desired date. Please rate your experience with our booking website.`);
+    // Hide the sticky banner, show rating box and scroll it into view
+    const note = document.getElementById('afterSubmitNote');
+    if(note) note.style.display = 'none';
+    const rb = document.getElementById('ratingBox');
+    if(rb){
+      rb.style.display = 'block';
+      rb.scrollIntoView({ behavior:'smooth', block:'center' });
+    }
+  }
+
+  // --- Star Rating (1–5) ---
+  function initRating(){
+    const container = document.getElementById('starContainer');
+    if (!container) return;
+
+    const stars = Array.from(container.querySelectorAll('.star'));
+    const thanks = document.getElementById('ratingThanks');
+
+    // Load prior rating if exists
+    let saved = null;
+    try { saved = localStorage.getItem('sedtu_rating'); } catch(e){}
+    let current = saved ? parseInt(saved, 10) : 0;
+
+    function paint(value){
+      stars.forEach(star => {
+        const v = parseInt(star.dataset.value, 10);
+        star.classList.toggle('active', v <= value);
+      });
+    }
+
+    function setDisabled(disabled){
+      stars.forEach(star => star.disabled = !!disabled);
+    }
+
+    function showThanks(value){
+      if(thanks){
+        thanks.textContent = `Thanks! Your rating (${value}/5) was recorded on this device.`;
+        thanks.style.display = 'block';
+      }
+    }
+
+    paint(current);
+    if (current > 0) {
+      setDisabled(true);
+      if(thanks){ thanks.style.display = 'block'; }
+    }
+
+    stars.forEach(star => {
+      const value = parseInt(star.dataset.value, 10);
+
+      star.addEventListener('mouseenter', () => { if (!star.disabled) paint(value); });
+      star.addEventListener('mouseleave', () => { if (!star.disabled) paint(current); });
+      star.addEventListener('click', () => {
+        if (star.disabled) return;
+        current = value;
+        paint(current);
+        try { localStorage.setItem('sedtu_rating', String(current)); } catch(e){}
+        setDisabled(true);
+        showThanks(current);
+      });
+    });
+  }
+
+  // Ensure the sticky banner also appears if the student uses the "Direct Link"
+  function attachDirectLinkHandler(){
+    const link = document.getElementById('directFormLink');
+    if (link) {
+      link.addEventListener('click', () => {
+        // Keep guidance visible if they open via direct link
+        showSubmitNote();
+      });
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    attachDirectLinkHandler();
+    initRating();
+  });
+</script>
+</head>
+<body>
+
+<header>
+  <h1>SEDTU Health &amp; Wellness Booking System</h1>
+  <p>Student Affairs &amp; Services – First Things First (FTF) Campaign</p>
+</header>
+
+<div class="container">
+
+  <h2>About SEDTU</h2>
+  <p>
+    The <strong>Student Engagement, Development &amp; Training Unit (SEDTU)</strong> provides HIV testing,
+    STI/TB screening, BP &amp; glucose checks, and sexual &amp; reproductive health via CPUT’s wellness teams.
+    Learn more on the
+    <a href="https://www.cput.ac.za/student/support-services/dsa/sedtu" target="_blank" rel="noopener noreferrer">
+      SEDTU official page
+    </a>.
+  </p>
+
+  <!-- Campaign Calendar -->
+  <div class="calendar-box">
+    <h2>FTF Campaign – March 2026</h2>
+
+    <div class="campaign-date">📍 10 March – Mowbray Campus</div>
+    <div class="campaign-date">📍 11 March – Mowbray Campus</div>
+    <div class="campaign-date">📍 12 March – Catsville Campus</div>
+    <div class="campaign-date">📍 16 March – St Peters Residence</div>
+    <div class="campaign-date">📍 17 March – NMJ Residence</div>
+    <div class="campaign-date">📍 18 March – City Edge Residence</div>
+    <div class="campaign-date">📍 19 March – Rise Residence</div>
+    <div class="campaign-date">📍 23 March – Ruskin Residence</div>
+    <div class="campaign-date">📍 24 March – EWR Residence</div>
+    <div class="campaign-date">📍 25 March – Bellpark Residence</div>
+    <div class="campaign-date">📍 26 March – Melade Residence</div>
+    <div class="campaign-date">📍 30 March – Orchards Residence</div>
+    <div class="campaign-date">📍 31 March – Sacco Residence</div>
+  </div>
+
+  <!-- Booking -->
+  <div class="form-box">
+    <h2>Book Your Appointment</h2>
+
+    <p class="disclaimer">
+      DISCLAIMER: Your personal information will be used <strong>solely</strong> for scheduling your service booking
+      and will <strong>not</strong> be shared with third parties.
+    </p>
+
+    <p>
+      Enter your name and click “Go to Booking Form”.
+      <br><strong>After you submit the booking form, return to this page and click “I’ve submitted the form” to see your confirmation and the rating option.</strong>
+    </p>
+
+    <input id="nameField" type="text" placeholder="Enter your name" />
+
+    <button class="btn btn-wide" onclick="goToForm(event)">Go to Booking Form</button>
+
+    <p class="small muted" style="margin-top:10px">
+      Direct Link (if needed):
+      <a id="directFormLink" href="https://docs.google.com/forms/d/e/1FAIpQLSeHEaLPS_I7115Xeh1KulQWrPAND8mNyGI1RheiJvE1r1XMvw/viewform"
+         target="_blank" rel="noopener noreferrer">
+        Open Google Form
+      </a>
+    </p>
+  </div>
+
+  <!-- Rating -->
+  <div id="ratingBox" class="rating-box" aria-live="polite">
+    <h3>Rate Your Experience</h3>
+    <div id="starContainer" class="stars" role="radiogroup" aria-label="Rate your experience from 1 to 5 stars">
+      <!-- Using buttons for better accessibility and simple JS handling -->
+      <button type="button" class="star" data-value="1" role="radio" aria-checked="false" aria-label="1 star">★</button>
+      <button type="button" class="star" data-value="2" role="radio" aria-checked="false" aria-label="2 stars">★</button>
+      <button type="button" class="star" data-value="3" role="radio" aria-checked="false" aria-label="3 stars">★</button>
+      <button type="button" class="star" data-value="4" role="radio" aria-checked="false" aria-label="4 stars">★</button>
+      <button type="button" class="star" data-value="5" role="radio" aria-checked="false" aria-label="5 stars">★</button>
+    </div>
+    <div id="ratingThanks" class="thanks small" style="display:none"></div>
+  </div>
+
+  <!-- Contacts -->
+  <div class="contacts-box">
+    <h2>Contact &amp; Support</h2>
+
+    <p class="small"><strong>SEDTU / CPUT HIV Unit Social Media</strong></p>
+    <div class="socials">
+      <a href="https://www.facebook.com/cputhivaidsunit" target="_blank" rel="noopener noreferrer">Facebook: CPUTHIVUNIT</a>
+      <a href="https://www.instagram.com/hiv_aids_unit" target="_blank" rel="noopener noreferrer">Instagram: HIV_AIDS_Unit</a>
+      <a href="https://x.com/search?q=CPUT%20HIV%20AIDS%20Unit" target="_blank" rel="noopener noreferrer">X (Twitter): CPUT HIV/AIDS Unit</a>
+    </div>
+
+    <p class="small"><strong>National HIV &amp; Wellness Helplines</strong></p>
+    <ul class="small">
+      <li><strong>National AIDS Helpline:</strong> 0800 012 322</li>
+      <li><strong>LoveLife Youth Line:</strong> 0800 121 900</li>
+      <li><strong>HIVSA Support Line:</strong> 011 494 1900</li>
+      <li><strong>NDoH WhatsApp Hotline:</strong> 0600 123 456</li>
+      <li><strong>SEDTU official information:</strong> <a href="https://www.cput.ac.za/student/support-services/dsa/sedtu" target="_blank" rel="noopener noreferrer">https://www.cput.ac.za/student/support-services/dsa/sedtu</a></li>
+    </ul>
+  </div>
+
+</div>
+
+<!-- Sticky banner (shown after opening the form) -->
+<div id="afterSubmitNote" class="notice-banner" role="status" aria-live="polite">
+  <div class="notice-content">
+    <div>
+      <strong>Almost there:</strong> Keep this tab open. After you submit the Google Form in the other tab, return here and click “I’ve submitted the form”.
+    </div>
+    <button class="btn btn-secondary" onclick="confirmSubmitted()">I’ve submitted the form</button>
+  </div>
+</div>
+
+<div class="footer">
+  © 2026 SEDTU – CPUT Student Wellness Services
+</div>
+
+</body>
+</html>
